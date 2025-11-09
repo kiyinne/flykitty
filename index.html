@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Flappy Kitty - Phaser 3 Template</title>
+  <style>
+    html,body { height:100%; margin:0; background:#1a1420; }
+    #game { display:flex; align-items:center; justify-content:center; height:100vh; }
+    .note { position:fixed; left:12px; bottom:12px; color:#fff; font-family:Arial,Helvetica,sans-serif; opacity:0.75 }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+</head>
+<body>
+  <div id="game"></div>
+  <div class="note">Chạm / click để nhảy • Designed for mobile + desktop</div>
+
+  <script>
+    // Basic Flappy-style game using Phaser 3
+    const config = {
+      type: Phaser.AUTO,
+      parent: 'game',
+      width: 480,
+      height: 720,
+      backgroundColor: 0xffeef6,
+      scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+      physics: { default: 'arcade', arcade: { gravity: { y: 1000 }, debug: false } },
+      scene: { preload: preload, create: create, update: update }
+    };
+    const game = new Phaser.Game(config);
+    let player, pipes, pipeTimer, score = 0, scoreText, gameOver = false, start = false, groundY = 680;
+
+    function preload() {}
+    function create() {
+      const bg = this.add.rectangle(240, 360, 480, 720, 0xffdff0);
+      const city = this.add.graphics(); city.fillStyle(0xffc2dd, 1);
+      for (let x = 0; x < 480; x += 60) { const h = Phaser.Math.Between(10, 80); city.fillRect(x, 480 - h, 50, h); }
+	  const sceneGraphics = this.add.graphics();
+
+// === Vẽ cây phức tạp ===
+function drawTree(x, baseY, trunkHeight, levels) {
+    sceneGraphics.fillStyle(0x8B4513, 1);
+    sceneGraphics.fillRect(x, baseY - trunkHeight, 12, trunkHeight);
+
+    const leafColors = [0x228B22, 0x2E8B57, 0x006400];
+    for (let i = 0; i < levels; i++) {
+        const levelY = baseY - trunkHeight + (trunkHeight / levels) * i;
+        const leafCount = Phaser.Math.Between(3, 6);
+        for (let j = 0; j < leafCount; j++) {
+            const offsetX = Phaser.Math.Between(-20, 20);
+            const offsetY = Phaser.Math.Between(-10, 10);
+            const radius = Phaser.Math.Between(10, 20);
+            const color = Phaser.Utils.Array.GetRandom(leafColors);
+            sceneGraphics.fillStyle(color, 1);
+            sceneGraphics.fillCircle(x + 6 + offsetX, levelY + offsetY, radius);
+        }
+    }
+}
+
+// Vẽ nhiều cây
+for (let i = 0; i < 4; i++) {
+    const treeX = Phaser.Math.Between(50, 430);
+    const treeHeight = Phaser.Math.Between(80, 150);
+    const levels = Phaser.Math.Between(3, 5);
+    drawTree(treeX, 480, treeHeight, levels);
+}
+
+// === Vẽ mây trắng và hồng ===
+for (let i = 0; i < 10; i++) {
+    const cloudX = Phaser.Math.Between(0, 480);
+    const cloudY = Phaser.Math.Between(30, 180);
+    const cloudColor = Phaser.Math.Between(0, 1) === 0 ? 0xffffff : 0xffc0cb; // trắng hoặc hồng
+    sceneGraphics.fillStyle(cloudColor, 0.8);
+    sceneGraphics.fillCircle(cloudX, cloudY, 20);
+    sceneGraphics.fillCircle(cloudX + 15, cloudY + 5, 25);
+    sceneGraphics.fillCircle(cloudX - 15, cloudY + 5, 25);
+}
+
+// === Vẽ mặt trời hình Kitty ===
+const sunX = 400;
+const sunY = 100;
+const sunRadius = 40;
+
+// Mặt tròn
+sceneGraphics.fillStyle(0xffe066, 1);
+sceneGraphics.fillCircle(sunX, sunY, sunRadius);
+
+// Tai tam giác
+sceneGraphics.fillStyle(0xffe066, 1);
+sceneGraphics.fillTriangle(sunX - 25, sunY - 25, sunX - 5, sunY - 45, sunX - 5, sunY - 25);
+sceneGraphics.fillTriangle(sunX + 25, sunY - 25, sunX + 5, sunY - 45, sunX + 5, sunY - 25);
+
+// Mắt
+sceneGraphics.fillStyle(0x000000, 1);
+sceneGraphics.fillCircle(sunX - 12, sunY - 5, 5);
+sceneGraphics.fillCircle(sunX + 12, sunY - 5, 5);
+
+// Mũi và miệng
+sceneGraphics.fillStyle(0xff6666, 1);
+sceneGraphics.fillCircle(sunX, sunY + 5, 4);
+
+// Râu (tùy chọn)
+sceneGraphics.lineStyle(2, 0x000000, 1);
+sceneGraphics.beginPath();
+sceneGraphics.moveTo(sunX - 8, sunY + 5);
+sceneGraphics.lineTo(sunX - 20, sunY + 0);
+sceneGraphics.moveTo(sunX - 8, sunY + 8);
+sceneGraphics.lineTo(sunX - 20, sunY + 10);
+sceneGraphics.moveTo(sunX + 8, sunY + 5);
+sceneGraphics.lineTo(sunX + 20, sunY + 0);
+sceneGraphics.moveTo(sunX + 8, sunY + 8);
+sceneGraphics.lineTo(sunX + 20, sunY + 10);
+sceneGraphics.strokePath();
+
+      const ground = this.add.rectangle(240, groundY + 20, 480, 60, 0x000000, 0); this.physics.add.existing(ground, true);
+      const g = this.make.graphics({ x: 0, y: 0, add: false });
+      g.fillStyle(0xffffff, 1); g.fillRoundedRect(4,4,56,52,6);
+      g.lineStyle(2, 0x000000, 1); g.beginPath(); g.moveTo(8,30); g.lineTo(20,30); g.strokePath();
+      g.beginPath(); g.moveTo(40,30); g.lineTo(52,30); g.strokePath();
+      g.fillStyle(0x000000,1); g.fillEllipse(22,26,6,8); g.fillEllipse(38,26,6,8);
+      g.fillStyle(0xffcc00,1); g.fillCircle(30,36,4);
+      g.fillStyle(0xff89b6,1); g.fillCircle(48,12,8); g.fillCircle(36,12,6);
+      g.fillStyle(0xff5e93,1); g.fillRect(40,8,12,8);
+      g.generateTexture('kitty', 64, 64); g.destroy();
+	  // Trong scene create(), trước khi tạo player/pipes
+createCuteObstacle(this); // tạo texture 'pipe'
+
+      function createCuteObstacle(scene) {
+    const width = 60;
+    const height = 320;
+    const g = scene.make.graphics({ x: 0, y: 0, add: false });
+
+    // Gradient hồng sẫm → hồng nhạt
+    for (let y = 0; y < height; y++) {
+        const t = y / height;
+        const color = Phaser.Display.Color.Interpolate.ColorWithColor(
+            new Phaser.Display.Color(180, 0, 80), // hồng sẫm
+            new Phaser.Display.Color(255, 130, 180), // hồng nhạt
+            height,
+            y
+        );
+        g.fillStyle(Phaser.Display.Color.GetColor(color.r, color.g, color.b), 1);
+        g.fillRect(0, y, width, 1);
+    }
+
+    // Họa tiết sọc ngang gợn sóng
+    g.lineStyle(2, 0xffa6c1, 0.8);
+    for (let y = 10; y < height; y += 25) {
+        for (let x = 0; x < width; x += 5) {
+            const offset = Math.sin(x / 5) * 3;
+            g.beginPath();
+            g.moveTo(x, y + offset);
+            g.lineTo(x + 5, y + offset);
+            g.strokePath();
+        }
+    }
+
+   
+
+    g.generateTexture('pipe', width, height);
+    g.destroy();
+}
+
+// Kitty leo trụ (mặt tròn + tai + tay bám trụ)
+function drawClimbingKitty(g, x, y) {
+    const radius = 6;
+
+    // Mặt
+    g.fillStyle(0xffcc00, 1);
+    g.fillCircle(x, y, radius);
+
+    // Tai tam giác
+    g.fillTriangle(x - 4, y - 4, x - 1, y - 8, x, y - 4);
+    g.fillTriangle(x + 4, y - 4, x + 1, y - 8, x, y - 4);
+
+    // Tay bám trụ
+    g.lineStyle(2, 0xffcc00, 1);
+    g.beginPath();
+    g.moveTo(x - 4, y + 2);
+    g.lineTo(x - 8, y + 6);
+    g.moveTo(x + 4, y + 2);
+    g.lineTo(x + 8, y + 6);
+    g.strokePath();
+
+    // Mắt và mũi
+    g.fillStyle(0x000000, 1);
+    g.fillCircle(x - 2, y - 1, 1.5);
+    g.fillCircle(x + 2, y - 1, 1.5);
+    g.fillStyle(0xff6666, 1);
+    g.fillCircle(x, y + 2, 1.5);
+}
+
+      player = this.physics.add.sprite(120, 360, 'kitty').setScale(1.0); player.body.setSize(34,40);
+      pipes = this.physics.add.group();
+      this.input.on('pointerdown', flap, this); this.input.keyboard.on('keydown-SPACE', flap, this);
+      this.physics.add.collider(player, ground, onHit, null, this); this.physics.add.overlap(player, pipes, onHit, null, this);
+      scoreText = this.add.text(20,20, 'Score: 0', { font: '24px Arial', fill: '#6b1330' });
+      this.startText = this.add.text(240,360,'Tap to start', { font:'28px Arial', fill:'#8e1f4e' }).setOrigin(0.5);
+      player.setAngle(-10);
+    }
+    function flap() {
+      if (gameOver) { this.scene.restart(); score=0;gameOver=false;start=false;return; }
+      if (!start) {
+        start = true; this.startText && this.startText.destroy();
+        pipeTimer = this.time.addEvent({ delay: 1400, callback: spawnPipes, callbackScope: this, loop: true });
+        player.setGravityY(1000);
+      }
+      player.setVelocityY(-330); player.setAngle(-20);
+      this.tweens.add({ targets: player, angle: 20, duration: 600 });
+    }
+    function spawnPipes() {
+      const gap=160; const centerY=Phaser.Math.Between(160,560);
+      const top=pipes.create(520,centerY-gap/2-160,'pipe'); top.flipY=true; top.body.allowGravity=false; top.setVelocityX(-180);
+      const bottom=pipes.create(520,centerY+gap/2+160,'pipe'); bottom.body.allowGravity=false; bottom.setVelocityX(-180);
+      const zone=this.add.rectangle(520+30,centerY,10,gap,0,0); this.physics.add.existing(zone,false);
+      zone.body.setVelocityX(-180); zone.body.allowGravity=false; zone.scored=false; pipes.add(zone);
+    }
+    function onHit() {
+      if(gameOver)return; gameOver=true;
+      pipes.getChildren().forEach(o=>{ if(o.body)o.body.setVelocityX(0);}); if(pipeTimer)pipeTimer.remove(false);
+      this.add.text(240,300,'Game Over',{font:'32px Arial',fill:'#4b0f2a'}).setOrigin(0.5);
+      this.add.text(240,350,'Tap to restart',{font:'20px Arial',fill:'#8e1f4e'}).setOrigin(0.5);
+      player.setTint(0xffc0d9); player.setVelocityY(0); player.body.allowGravity=false;
+    }
+    function update(){ if(!start)return;
+      if(player.body.velocity.y>0)player.angle=Math.min(player.angle+0.6,90);
+      pipes.getChildren().forEach(obj=>{ if(obj.width===10&&!obj.scored&&obj.x+obj.width<player.x){ obj.scored=true; score++; scoreText.setText('Score: '+score);} });
+      if(player.y>groundY)onHit.call(this); pipes.getChildren().forEach(obj=>{ if(obj.x<-100&&obj.destroy)obj.destroy(); });
+    }
+  </script>
+</body>
+</html>
